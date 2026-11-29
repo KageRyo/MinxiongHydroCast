@@ -23,7 +23,7 @@ COPY requirements.txt ./
 COPY --from=build /dist /tmp/dist
 
 RUN python -m pip install --no-cache-dir --require-hashes --only-binary=:all: -r requirements.txt \
-    && python -m pip install --no-cache-dir --no-deps /tmp/dist/*.whl \
+    && python -m pip install --no-cache-dir --no-deps --only-binary=:all: /tmp/dist/*.whl \
     && rm -rf /tmp/dist \
     && useradd --create-home --uid 10001 mhc \
     && mkdir -p /var/lib/minxiong-hydrocast \

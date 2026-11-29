@@ -42,7 +42,7 @@ jobs:
           MHC_EXPECTED_RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
           python -m pip install --require-hashes "--only-binary=:all:" -r requirements.txt
-          python -m pip install --no-deps dist/*.whl
+          python -m pip install --no-deps "--only-binary=:all:" ./dist/*.whl
           python scripts/package_smoke.py
 
       - name: Upload distributions
