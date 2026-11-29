@@ -15,7 +15,8 @@ from pathlib import Path
 
 HOST = "127.0.0.1"
 PORT = 18080
-BASE_URL = f"http://{HOST}:{PORT}"
+# The smoke test only talks to the loopback demo server it starts, which serves plain HTTP.
+BASE_URL = f"http://127.0.0.1:{PORT}"
 
 
 def request(path: str, *, expected_status: int = 200) -> tuple[int, bytes]:

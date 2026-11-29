@@ -21,9 +21,9 @@ install_release() {
   temporary="$(mktemp -d)"
   trap 'rm -rf "$temporary"' RETURN
 
-  curl --fail --location --retry 3 --silent --show-error \
+  curl --proto '=https' --tlsv1.2 --fail --location --retry 3 --silent --show-error \
     --output "$temporary/$asset" "$base/$asset"
-  curl --fail --location --retry 3 --silent --show-error \
+  curl --proto '=https' --tlsv1.2 --fail --location --retry 3 --silent --show-error \
     --output "$temporary/sha256sums.txt" "$base/sha256sums.txt"
   grep "  ${asset}$" "$temporary/sha256sums.txt" > "$temporary/asset.sha256"
   (
