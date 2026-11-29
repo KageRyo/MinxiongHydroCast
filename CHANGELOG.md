@@ -5,6 +5,17 @@ All notable changes to MinxiongHydroCast are documented here. The project follow
 
 ## [Unreleased]
 
+### Security
+
+- Install the Docker image, the wheel smoke tests and the live contract check from hash-locked
+  binary wheels: `requirements.txt` for the base package and `requirements-build.lock` for the
+  build tools. The Docker image now builds the wheel in a separate stage, so build tools are not
+  left in the runtime image.
+- Pin the PyPI publish and CodeQL actions to commit SHAs, and only allow HTTPS when the monitoring
+  installer downloads Prometheus and Alertmanager.
+- The demo GIF script now requires an executable FFmpeg file and an existing input file, and passes
+  both to FFmpeg as absolute paths.
+
 ## [0.1.11] - 2026-11-18
 
 ### Added

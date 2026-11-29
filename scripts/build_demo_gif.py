@@ -9,6 +9,7 @@ standard library. It keeps image tooling out of the runtime package.
 from __future__ import annotations
 
 import argparse
+import os
 import struct
 import subprocess
 import tempfile
@@ -254,9 +255,16 @@ def main() -> None:
     args = parser.parse_args()
     if args.duration_seconds <= 0 or args.interval_seconds <= 0 or args.width <= 0:
         raise SystemExit("duration, interval, and width must be positive")
+    ffmpeg = args.ffmpeg.resolve()
+    if not ffmpeg.is_file() or not os.access(ffmpeg, os.X_OK):
+        raise SystemExit(f"--ffmpeg must be an executable file: {args.ffmpeg}")
+    # An absolute path to an existing file cannot be read by FFmpeg as an option or protocol URL.
+    source = args.input.resolve()
+    if not source.is_file():
+        raise SystemExit(f"--input must be an existing video file: {args.input}")
     frames = extract_frames(
-        args.ffmpeg,
-        args.input,
+        ffmpeg,
+        source,
         start_seconds=args.start_seconds,
         duration_seconds=args.duration_seconds,
         interval_seconds=args.interval_seconds,
