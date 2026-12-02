@@ -64,7 +64,7 @@ governance details without duplicating changing deployment numbers.
 - [Radar source selection](radar_data_sources.md), [source adapters](radar_source_adapters.md),
   [event windows](radar_event_windows.md), and [spatial alignment](spatial_alignment.md).
 - [WRA freshness evidence](wra_freshness_evidence.md) and [NowcastNet migration](nowcastnet_migration.md).
-- [Release notes](releases/v0.1.11.md) and [migration notes](migration_notes.md).
+- [Release notes](releases/v0.1.12.md) and [migration notes](migration_notes.md).
 
 ## Release history
 
@@ -80,6 +80,7 @@ governance details without duplicating changing deployment numbers.
 - [v0.1.9](releases/v0.1.9.md): observation and research workbench refinement.
 - [v0.1.10](releases/v0.1.10.md): protocol verification lock security update.
 - [v0.1.11](releases/v0.1.11.md): rolling backtest manifests from event discovery.
+- [v0.1.12](releases/v0.1.12.md): hash-locked installs and invalid JSON error details.
 
 `tasks.md` is the source of truth for current work; `roadmap.md` owns longer-term direction.
 Runtime counts and gate metrics should be generated from run summaries, with only dated public-safe
