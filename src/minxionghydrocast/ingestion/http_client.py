@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import ssl
 import time
 from collections import Counter
@@ -39,6 +40,18 @@ class HttpGet(Protocol):
         headers: dict[str, str] | None,
         timeout: float,
     ) -> HttpResponse: ...
+
+
+def _response_metadata(response: HttpResponse) -> str:
+    # Some injected transports do not expose headers. Log only the media type,
+    # never its parameters, the response body, or the unredacted URL.
+    headers = getattr(response, "headers", {})
+    raw = headers.get("Content-Type", "")
+    media_type = raw.partition(";")[0].strip().lower()
+    token = r"[a-z0-9][a-z0-9!#$&^_.+\-]{0,126}"
+    if not re.fullmatch(rf"{token}/{token}", media_type):
+        media_type = "unknown"
+    return f"HTTP {response.status_code}, content-type={media_type}, bytes={len(response.content)}"
 
 
 @dataclass(frozen=True)
@@ -215,7 +228,7 @@ class ReliableJsonClient:
                 raise SourceSchemaError(
                     "schema_drift",
                     "official source returned an empty body after "
-                    f"{attempt} attempts: {redacted_url}",
+                    f"{attempt} attempts ({_response_metadata(response)}): {redacted_url}",
                 )
             try:
                 payload = json.loads(response.content.decode("utf-8"))
@@ -226,7 +239,7 @@ class ReliableJsonClient:
                 raise SourceSchemaError(
                     "schema_drift",
                     "official source returned invalid JSON after "
-                    f"{attempt} attempts: {redacted_url}",
+                    f"{attempt} attempts ({_response_metadata(response)}): {redacted_url}",
                 ) from exc
             expected_type = dict if expected_root == "object" else list
             if not isinstance(payload, expected_type):

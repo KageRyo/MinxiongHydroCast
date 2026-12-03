@@ -5,6 +5,8 @@ All notable changes to MinxiongHydroCast are documented here. The project follow
 
 ## [Unreleased]
 
+## [0.1.12] - 2026-12-02
+
 ### Security
 
 - Install the Docker image, the wheel smoke tests and the live contract check from hash-locked
@@ -15,6 +17,17 @@ All notable changes to MinxiongHydroCast are documented here. The project follow
   installer downloads Prometheus and Alertmanager.
 - The demo GIF script now requires an executable FFmpeg file and an existing input file, and passes
   both to FFmpeg as absolute paths.
+
+### Changed
+
+- Reword the API guide, quick start, project scope and homepage to describe endpoint status and
+  response fields directly.
+
+### Fixed
+
+- When an official source keeps returning an empty body or invalid JSON, the error message now
+  includes the HTTP status, the media type and the response size. The message still leaves out
+  the response body and the unredacted URL.
 
 ## [0.1.11] - 2026-11-18
 
@@ -244,7 +257,8 @@ All notable changes to MinxiongHydroCast are documented here. The project follow
 - Radar candidates cannot automatically enter formal train/validation/test splits.
 - Forecast publication and automated notification remain disabled until all gates pass.
 
-[Unreleased]: https://github.com/KageRyo/MinxiongHydroCast/compare/v0.1.11...HEAD
+[Unreleased]: https://github.com/KageRyo/MinxiongHydroCast/compare/v0.1.12...HEAD
+[0.1.12]: https://github.com/KageRyo/MinxiongHydroCast/compare/v0.1.11...v0.1.12
 [0.1.11]: https://github.com/KageRyo/MinxiongHydroCast/compare/v0.1.10...v0.1.11
 [0.1.10]: https://github.com/KageRyo/MinxiongHydroCast/compare/v0.1.9...v0.1.10
 [0.1.9]: https://github.com/KageRyo/MinxiongHydroCast/compare/v0.1.8...v0.1.9

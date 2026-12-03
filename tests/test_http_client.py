@@ -122,14 +122,23 @@ def test_reliable_client_enforces_minimum_request_interval():
     assert sleeps == [0.2]
 
 
-@pytest.mark.parametrize("content", [b"", b"not-json"])
-def test_reliable_client_fails_closed_after_repeated_invalid_json(content: bytes):
+@pytest.mark.parametrize(
+    ("content", "headers", "media_type"),
+    [
+        (b"", {}, "unknown"),
+        (b"private body", {"Content-Type": "Text/HTML; boundary=secret"}, "text/html"),
+        (b"private body", {"Content-Type": "invalid\nprivate header"}, "unknown"),
+    ],
+)
+def test_reliable_client_fails_closed_after_repeated_invalid_json(content, headers, media_type):
     calls = 0
 
     def fake_get(_url: str, **_kwargs: object) -> FakeResponse:
         nonlocal calls
         calls += 1
-        return FakeResponse(content)
+        response = FakeResponse(content)
+        response.headers = headers
+        return response
 
     client = ReliableJsonClient(
         http_get=fake_get,
@@ -146,6 +155,9 @@ def test_reliable_client_fails_closed_after_repeated_invalid_json(content: bytes
         )
 
     assert exc_info.value.kind == "schema_drift"
+    message = str(exc_info.value)
+    assert f"HTTP 200, content-type={media_type}, bytes={len(content)}" in message
+    assert "secret" not in message and "private" not in message
     assert calls == 2
 
 
