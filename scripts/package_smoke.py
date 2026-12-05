@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import tempfile
 import time
@@ -14,14 +15,12 @@ from importlib import metadata
 from pathlib import Path
 
 HOST = "127.0.0.1"
-PORT = 18080
-# The smoke test only talks to the loopback demo server it starts, which serves plain HTTP.
-BASE_URL = f"http://127.0.0.1:{PORT}"
 
 
-def request(path: str, *, expected_status: int = 200) -> tuple[int, bytes]:
+def request(port: int, path: str, *, expected_status: int = 200) -> tuple[int, bytes]:
     try:
-        with urllib.request.urlopen(f"{BASE_URL}{path}", timeout=2) as response:
+        # The demo service only listens on loopback and serves plain HTTP.
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}{path}", timeout=2) as response:
             status = response.status
             body = response.read()
     except urllib.error.HTTPError as exc:
@@ -32,16 +31,20 @@ def request(path: str, *, expected_status: int = 200) -> tuple[int, bytes]:
     return status, body
 
 
-def wait_until_healthy(process: subprocess.Popen[bytes]) -> None:
+def wait_for_port(process: subprocess.Popen[bytes], log: Path) -> int:
     for _attempt in range(50):
+        output = log.read_text(encoding="utf-8", errors="replace")
         if process.poll() is not None:
-            raise RuntimeError(f"mhc serve exited early with status {process.returncode}")
-        try:
-            request("/healthz")
-            return
-        except (OSError, RuntimeError):
-            time.sleep(0.1)
-    raise RuntimeError("mhc serve did not become healthy")
+            raise RuntimeError(f"mhc serve exited with status {process.returncode}: {output}")
+        match = re.search(
+            r"^\[OK\] Serving MinxiongHydroCast operations at http://127\.0\.0\.1:([0-9]+)$",
+            output,
+            re.MULTILINE,
+        )
+        if match:
+            return int(match[1])
+        time.sleep(0.1)
+    raise RuntimeError("mhc serve did not report its listening port")
 
 
 def main() -> None:
@@ -92,31 +95,26 @@ def main() -> None:
             ],
             check=True,
         )
-        server = subprocess.Popen(
-            [
-                "mhc",
-                "serve",
-                "--host",
-                HOST,
-                "--port",
-                str(PORT),
-                "--store",
-                str(store),
-            ],
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-        )
+        server_log = root / "server.log"
+        with server_log.open("wb") as log:
+            server = subprocess.Popen(
+                ["mhc", "serve", "--host", HOST, "--port", "0", "--store", str(store)],
+                env={**os.environ, "PYTHONUNBUFFERED": "1"},
+                stdout=log,
+                stderr=subprocess.STDOUT,
+            )
         try:
-            wait_until_healthy(server)
-            _status, operator_body = request("/")
+            port = wait_for_port(server, server_log)
+            request(port, "/healthz")
+            _status, operator_body = request(port, "/")
             if "水情觀測" not in operator_body.decode("utf-8"):
                 raise RuntimeError("installed operator template is missing")
-            _status, readiness_body = request("/readyz", expected_status=503)
+            _status, readiness_body = request(port, "/readyz", expected_status=503)
             readiness = json.loads(readiness_body)
             if readiness["state"] != "demo" or readiness["ready"] is not False:
                 raise RuntimeError(f"demo readiness must remain blocked: {readiness}")
 
-            _status, status_body = request("/api/v1/status")
+            _status, status_body = request(port, "/api/v1/status")
             status = json.loads(status_body)
             expected_datasets = {
                 "rainfall_alerts",
@@ -128,11 +126,11 @@ def main() -> None:
             if set(status["datasets"]) != expected_datasets:
                 raise RuntimeError(f"unexpected demo datasets: {status['datasets']}")
 
-            _status, metrics = request("/metrics")
+            _status, metrics = request(port, "/metrics")
             if b"minxionghydrocast_ready 0" not in metrics:
                 raise RuntimeError("Prometheus readiness metric is missing or unsafe")
 
-            _status, forecast_body = request("/api/v1/experimental-forecasts")
+            _status, forecast_body = request(port, "/api/v1/experimental-forecasts")
             forecast = json.loads(forecast_body)
             if forecast["available"] is not False:
                 raise RuntimeError("demo forecast gate must remain blocked")
