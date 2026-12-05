@@ -6,6 +6,9 @@ from types import SimpleNamespace
 import pytest
 
 from minxionghydrocast import cli
+from minxionghydrocast.ingestion.cwa_rainfall_api import CwaRainGaugeAdapter
+from minxionghydrocast.ingestion.wra_flood_sensor_api import WraFloodSensorAdapter
+from minxionghydrocast.ingestion.wra_rainfall_alert_api import WraRainfallAlertAdapter
 
 
 def test_wheel_exposes_only_single_mhc_console_script():
@@ -104,3 +107,37 @@ def test_unknown_command_exits_with_usage_hint(capsys):
     error = capsys.readouterr().err
     assert "unknown command: unknown" in error
     assert "mhc --help" in error
+
+
+@pytest.mark.parametrize(
+    ("command", "adapter", "outcome", "passed"),
+    [
+        ("cwa-rain-smoke", CwaRainGaugeAdapter, "stale", False),
+        ("wra-flood-smoke", WraFloodSensorAdapter, "stale", False),
+        ("wra-alert-smoke", WraRainfallAlertAdapter, "stale", False),
+        ("wra-alert-smoke", WraRainfallAlertAdapter, "empty", True),
+        ("wra-flood-smoke", WraFloodSensorAdapter, "ok", True),
+    ],
+)
+def test_source_smoke_reports_its_exit_status(
+    command, adapter, outcome, passed, monkeypatch, capsys,
+):
+    result = SimpleNamespace(
+        dataset=adapter.dataset,
+        records=[] if outcome == "empty" else [{}],
+        provenance=SimpleNamespace(
+            outcome=outcome, fetched_at="2026-12-05T10:00:00+08:00", content_sha256="0" * 64,
+        ),
+    )
+    monkeypatch.setattr(adapter, "collect", lambda self: result)
+
+    if passed:
+        cli.main(["source", command])
+    else:
+        with pytest.raises(SystemExit) as exc:
+            cli.main(["source", command])
+        assert exc.value.code == 2
+
+    output = capsys.readouterr().out
+    assert output.startswith("[OK]" if passed else "[ERROR]")
+    assert f"outcome={outcome}" in output

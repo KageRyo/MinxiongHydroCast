@@ -107,6 +107,20 @@ class SourceResult:
             raise ValueError("non-empty source outcome requires records")
 
 
+def report_smoke_result(result: SourceResult, *, allow_empty: bool = False) -> None:
+    """Print the contract outcome and exit with status 2 when the check fails."""
+    outcome = result.provenance.outcome
+    passed = outcome == "ok" or (allow_empty and outcome == "empty")
+    label = "OK" if passed else "ERROR"
+    print(
+        f"[{label}] dataset={result.dataset} records={len(result.records)} "
+        f"outcome={outcome} fetched_at={result.provenance.fetched_at} "
+        f"sha256={result.provenance.content_sha256}"
+    )
+    if not passed:
+        raise SystemExit(2)
+
+
 @runtime_checkable
 class SourceAdapter(Protocol):
     """Public adapter contract for one atomic fetch-and-validate transaction."""

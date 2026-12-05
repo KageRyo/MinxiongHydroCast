@@ -20,6 +20,7 @@ from minxionghydrocast.ingestion.source_adapter import (
     SourceRequestError,
     SourceResult,
     SourceSchemaError,
+    report_smoke_result,
 )
 
 TAIPEI_TZ = ZoneInfo("Asia/Taipei")
@@ -256,13 +257,7 @@ def main() -> None:
         raise SystemExit(
             f"[ERROR] WRA rainfall-warning smoke failed kind={exc.kind}: {exc}"
         ) from exc
-    print(
-        f"[OK] dataset={result.dataset} records={len(result.records)} "
-        f"outcome={result.provenance.outcome} fetched_at={result.provenance.fetched_at} "
-        f"sha256={result.provenance.content_sha256}"
-    )
-    if result.provenance.outcome not in {"ok", "empty"}:
-        raise SystemExit(2)
+    report_smoke_result(result, allow_empty=True)
 
 
 if __name__ == "__main__":

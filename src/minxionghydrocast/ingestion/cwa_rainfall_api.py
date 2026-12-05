@@ -20,6 +20,7 @@ from minxionghydrocast.ingestion.source_adapter import (
     SourceRequestError,
     SourceResult,
     SourceSchemaError,
+    report_smoke_result,
 )
 
 TAIPEI_TZ = ZoneInfo("Asia/Taipei")
@@ -341,13 +342,7 @@ def main() -> None:
         ).collect()
     except SourceAdapterError as exc:
         raise SystemExit(f"[ERROR] CWA rainfall smoke failed kind={exc.kind}: {exc}") from exc
-    print(
-        f"[OK] dataset={result.dataset} records={len(result.records)} "
-        f"outcome={result.provenance.outcome} fetched_at={result.provenance.fetched_at} "
-        f"sha256={result.provenance.content_sha256}"
-    )
-    if result.provenance.outcome != "ok":
-        raise SystemExit(2)
+    report_smoke_result(result)
 
 
 if __name__ == "__main__":
