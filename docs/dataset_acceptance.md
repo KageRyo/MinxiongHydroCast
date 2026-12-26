@@ -24,8 +24,8 @@ CodeQL and SonarCloud checks before merge.
 The archive SHA-256 is
 `7c4e261fa1417d21a003f42eca01548497e608b80fc64f7ec31019d71d031a74`.
 Release assets provide the exact inventory, separate citation, notes and outer checksums.
-No DOI or certified official corpus is claimed. The label-free protocol acceptance is complete;
-the acquisition and annotation limitations below remain limitations rather than pending labels.
+The dataset has no DOI and is not an official corpus. The label-free protocol is accepted. The
+acquisition and annotation limitations below still apply, and no labels are pending.
 
 | Acceptance criterion | Evidence | Status |
 | --- | --- | --- |
@@ -65,9 +65,9 @@ authenticate the original download. A new verified build or independent authenti
 with explicit command/configuration and revision, are required to remove that provenance gap.
 
 Reviewed weather regimes, human decisions, matched formal QPE/gauge validation and complete
-historical acquisition provenance are unavailable. They are limitations of this label-free
-protocol, not reasons to wait for manual labels. Radar threshold crossings do not establish a
-weather mechanism. QPE remains an estimate requiring gauge checks for rainfall accuracy claims. See the
+historical acquisition provenance are unavailable. This label-free protocol
+goes ahead without them. Radar threshold crossings alone cannot identify a weather mechanism.
+QPE is an estimate, so check it against gauges before stating rainfall accuracy. See the
 [external evidence assessment](external_disaster_evidence.md) for historical disaster sources and
 their limits for the 2026 formal events, and the
 [release closure checklist](dataset_release_checklist.md) for concrete remaining work.

@@ -118,8 +118,8 @@ remains a separate explicit use of existing ingestion commands and their bounded
 Defaults verify at most **250 raw frame references** across the first **10 event/product entries**.
 `--max-checks 0` reports presence while leaving every raw frame unverified. Hard maxima are 10,000
 checks and 100 included entries, with at most 100,000 scheduled slots. Pinned metadata verification
-is additional bounded work for included entries. Omitted entries and deferred checks are explicit;
-these limits do not imply a complete archive-wide assessment. Files/catalogs should be stable
+is additional bounded work for included entries. The report lists omitted entries and deferred checks,
+so it may cover only part of the archive. Files/catalogs should be stable
 while a snapshot is generated. Checksums provide integrity, not acquisition authentication.
 
 Without `--output`, JSON/table reports go to stdout. HTML requires a new `.html` output. Explicit

@@ -20,4 +20,4 @@ List focused tests and artifact evidence:
 
 ## Remaining limits
 
-State what this change intentionally does not claim or enable.
+List what this change does not cover.

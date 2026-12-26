@@ -61,8 +61,8 @@ mhc collect --region minxiong --mode demo --once
 Tracked profiles live in `src/minxionghydrocast/profiles/` and use JSON-compatible YAML so the
 base package does not need a YAML dependency. Start with `example-region.yaml`, replace its
 placeholder boundary, use exact authority codes/names, and add tests for filtering, freshness,
-coverage, and package inclusion. A new profile does not imply that its live sources or forecast
-capability are operationally supported.
+coverage, and package inclusion. Adding a profile does not make its live sources or forecasts
+operationally supported.
 
 ## Data-source adapters
 

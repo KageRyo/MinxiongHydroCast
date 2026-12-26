@@ -4,13 +4,13 @@ This page records dated, public-safe evidence from a private localhost-only shad
 does not publish hostnames, mount paths, runner identities, notification destinations, raw
 snapshots, backup digests, candidate identifiers, or unpublished data artifacts.
 
-It also does not claim that MinxiongHydroCast is an official warning system or authorize external
-operational use. Runtime state remains the authority; this page is a release-oriented snapshot.
+MinxiongHydroCast is not an official warning system and is not approved for external operational
+use. This page is a snapshot; check the running service for its current state.
 
 ## Verification update — 2026-10-15
 
-At 14:03 Asia/Taipei the private observation API was healthy and ready. That point-in-time result
-does not establish sustained availability. A fresh 192-hour shadow evaluation returned:
+At 14:03 Asia/Taipei the private observation API was healthy and ready. That is a
+single reading. A fresh 192-hour shadow evaluation returned:
 
 | Metric | Result | Required | Check |
 | --- | ---: | ---: | --- |
