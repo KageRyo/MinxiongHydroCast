@@ -40,8 +40,6 @@ MinxiongHydroCast turns those feeds into a fail-closed observation, data, and mo
 - reproducible CWA radar datasets with source/frame provenance, fixed splits and observed-frame targets;
 - Persistence and Tiny U-Net evaluation behind promotion gates that can block publication.
 
-That operational and scientific boundary is the main difference from a general weather-data
-download script.
 
 ## Architecture
 

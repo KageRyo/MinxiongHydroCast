@@ -39,7 +39,7 @@ communication gates pass.
 
 ## Product boundaries
 
-The product surfaces are deliberately separated:
+The product has four separate parts:
 
 1. **Official warnings:** upstream government products, attributed without reinterpretation.
 2. **Official observations:** validated rain-gauge and flood-depth measurements.

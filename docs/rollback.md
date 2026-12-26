@@ -60,7 +60,7 @@ calibration, local-label, or shadow gates during rollback.
 ## Post-rollback validation
 
 - Official live contracts pass for CWA rain, WRA warning, and WRA IoW feeds.
-- `GET /readyz` represents the restored data honestly.
+- `GET /readyz` reports the actual state of the restored data.
 - Prometheus scrapes the expected localhost target and alert rules load.
 - Alertmanager records a firing/resolved drill without exposing secrets.
 - Backup creation and isolated restore still pass.
