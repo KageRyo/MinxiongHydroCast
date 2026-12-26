@@ -244,7 +244,8 @@ CWA/WRA changes without printing credentials.
 
 ## Limitations
 
-- This is not an official warning system, public forecast service, or emergency decision tool.
+- In a real flood, follow the official warnings. This is a prototype and isn't ready for public
+  forecasts or emergency decisions.
 - Five radar events do not cover enough typhoon, frontal, Mei-yu, and convective regimes.
 - Radar reflectivity is not surface rainfall or flood depth; QPE/gauge validation is incomplete.
 - Reviewed local flood labels have not reached the 10-positive / 20-negative minimum.

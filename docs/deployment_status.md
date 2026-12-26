@@ -4,8 +4,9 @@ This page records dated, public-safe evidence from a private localhost-only shad
 does not publish hostnames, mount paths, runner identities, notification destinations, raw
 snapshots, backup digests, candidate identifiers, or unpublished data artifacts.
 
-MinxiongHydroCast is not an official warning system and is not approved for external operational
-use. This page is a snapshot; check the running service for its current state.
+In a real flood, follow the official warnings. MinxiongHydroCast has not been approved for use
+outside this private deployment. This page is a snapshot; check the running service for its current
+state.
 
 ## Verification update — 2026-10-15
 
