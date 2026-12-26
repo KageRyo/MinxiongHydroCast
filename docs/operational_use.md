@@ -71,7 +71,7 @@ dataset for audit purposes but are excluded from the Minxiong feature and freshn
 
 WRA government Open Data dataset [25768](https://data.gov.tw/dataset/25768) is a different product:
 it reports river and regional-drainage water levels, and its observations are not fully
-quality-controlled. It is not a substitute for street/community flood-depth sensors. The collector
+quality-controlled. It can't tell you how deep the water is on a street, so you still need street/community flood-depth sensors. The collector
 does not ingest it into `flood_sensors` or operational features; a future integration must publish a
 separate `river_water_levels` dataset retaining `checkresult`, `checkdesc`, timestamps, and
 freshness.
