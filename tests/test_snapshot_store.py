@@ -5,6 +5,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
+from minxionghydrocast.operations import snapshot_store
 from minxionghydrocast.operations.snapshot_store import (
     DatasetPayload,
     RunLockError,
@@ -179,3 +180,36 @@ def test_prune_removes_expired_unreferenced_snapshots(tmp_path):
 
     assert removed == [old_manifest["snapshot_id"]]
     assert store.read_latest()["snapshot_id"] == recent_manifest["snapshot_id"]
+
+
+@pytest.mark.parametrize("content", ["", "[]", '{"completed_at": "2026-07-01T10:00:00"}'])
+def test_prune_keeps_unreadable_manifests_and_removes_the_rest(tmp_path, content):
+    store = SnapshotStore(tmp_path / "operations")
+    old = datetime(2026, 7, 1, 10, 0, tzinfo=TAIPEI_TZ)
+    recent = datetime(2026, 7, 11, 10, 0, tzinfo=TAIPEI_TZ)
+    damaged = publish(store, old)["snapshot_id"]
+    expired = publish(store, old)["snapshot_id"]
+    publish(store, recent)
+    (store.snapshots_dir / damaged / "manifest.json").write_text(content, encoding="utf-8")
+
+    assert store.prune(retention_days=5, now=recent) == [expired]
+    assert (store.snapshots_dir / damaged).is_dir()
+
+
+def test_interrupted_failure_record_leaves_no_partial_snapshot(tmp_path, monkeypatch):
+    store = SnapshotStore(tmp_path / "operations")
+
+    def killed_while_writing(path, payload):
+        path.write_bytes(payload[:10])
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(snapshot_store, "_write_bytes_durable", killed_while_writing)
+    with pytest.raises(KeyboardInterrupt):
+        store.publish_failure(
+            mode="live",
+            started_at="2026-07-11T10:00:00+08:00",
+            completed_at="2026-07-11T10:00:00+08:00",
+            failure_reason="source unavailable",
+        )
+
+    assert store.scan_manifests() == ([], [])

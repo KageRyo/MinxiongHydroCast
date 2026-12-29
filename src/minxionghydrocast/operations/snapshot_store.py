@@ -233,8 +233,7 @@ class SnapshotStore:
         self.initialize()
         now = now or datetime.now(TAIPEI_TZ)
         snapshot_id = self._snapshot_id(now)
-        final = self.snapshots_dir / snapshot_id
-        final.mkdir()
+        staging = self.root / f".snapshot-{snapshot_id}.tmp"
         manifest = {
             "schema_version": 1,
             "snapshot_id": snapshot_id,
@@ -247,8 +246,14 @@ class SnapshotStore:
             "datasets": {},
             "metadata": metadata or {},
         }
-        _write_bytes_durable(final / "manifest.json", _json_bytes(manifest))
-        _fsync_directory(final)
+        staging.mkdir()
+        try:
+            _write_bytes_durable(staging / "manifest.json", _json_bytes(manifest))
+            _fsync_directory(staging)
+            os.replace(staging, self.snapshots_dir / snapshot_id)
+        except Exception:
+            shutil.rmtree(staging, ignore_errors=True)
+            raise
         _fsync_directory(self.snapshots_dir)
         self._write_pointer(self.latest_attempt_path, manifest)
         return manifest
@@ -424,12 +429,13 @@ class SnapshotStore:
             manifest_path = directory / "manifest.json"
             if not manifest_path.exists():
                 continue
-            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
             try:
-                completed_at = datetime.fromisoformat(str(manifest["completed_at"]))
-            except (KeyError, ValueError):
+                manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+                expired = datetime.fromisoformat(str(manifest["completed_at"])) < cutoff
+            except (KeyError, TypeError, ValueError):
+                # Keep unreadable records: the integrity checks report them.
                 continue
-            if completed_at < cutoff:
+            if expired:
                 shutil.rmtree(directory)
                 removed.append(directory.name)
         if removed:
