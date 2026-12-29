@@ -173,10 +173,11 @@ def download_cwa_file(
             break
         except Exception as exc:
             if attempt == retry_attempts:
+                # The raw error can hold the API key in its URL; keep it out of tracebacks.
                 raise RuntimeError(
                     "CWA request failed after "
                     f"{attempt} attempts for {request.redacted_url()}: {type(exc).__name__}"
-                ) from exc
+                ) from None
             time.sleep(retry_backoff_seconds * (2 ** (attempt - 1)))
     if response is None:
         raise AssertionError("CWA file retry loop terminated unexpectedly")

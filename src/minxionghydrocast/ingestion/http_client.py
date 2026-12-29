@@ -213,11 +213,12 @@ class ReliableJsonClient:
                 raise
             except Exception as exc:
                 if attempt == self._retry_policy.attempts:
+                    # The raw error can hold the API key in its URL; keep it out of tracebacks.
                     raise SourceRequestError(
                         last_error_kind,
                         f"official source request failed after {attempt} attempts: "
                         f"{redacted_url} ({type(exc).__name__})",
-                    ) from exc
+                    ) from None
                 self._retry(kind=last_error_kind, attempt=attempt, redacted_url=redacted_url)
                 continue
 

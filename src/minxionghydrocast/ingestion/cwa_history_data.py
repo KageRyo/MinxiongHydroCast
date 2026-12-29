@@ -133,10 +133,11 @@ def download_history_data(
     except Exception as exc:
         status_code = getattr(locals().get("response", None), "status_code", None)
         status_detail = f" HTTP {status_code}" if status_code is not None else ""
+        # The raw error can hold the API key in its URL; keep it out of tracebacks.
         raise RuntimeError(
             "CWA history data request failed for "
             f"{request.redacted_url()}: {type(exc).__name__}{status_detail}"
-        ) from exc
+        ) from None
     if looks_like_cwa_auth_error(response.content):
         raise RuntimeError("CWA rejected the Authorization key")
     if not response.content:

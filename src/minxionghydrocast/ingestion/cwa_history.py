@@ -219,9 +219,10 @@ def fetch_history_index(
         response.raise_for_status()
         payload = json.loads(response.content.decode("utf-8"))
     except Exception as exc:
+        # The raw error can hold the API key in its URL; keep it out of tracebacks.
         raise RuntimeError(
             f"CWA history request failed for {request.redacted_url()}: {type(exc).__name__}"
-        ) from exc
+        ) from None
 
     files = extract_history_files(payload)
     return CwaHistoryIndex(
