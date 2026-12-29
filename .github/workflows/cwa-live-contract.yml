@@ -40,9 +40,6 @@ jobs:
       - name: Validate CWA rain-gauge contract
         run: mhc source cwa-rain-smoke --county 10010 --county-name 嘉義縣
 
-      - name: Validate WRA IoW flood-sensor contracts
-        run: mhc source wra-flood-smoke --county 10010
-
   host-bound-wra-warning:
     runs-on: [self-hosted, linux, x64, minxiong-hydrocast]
     timeout-minutes: 10
@@ -70,4 +67,29 @@ jobs:
         run: |
           "$HOME/.local/share/minxiong-hydrocast/venv/bin/python" \
             -m minxionghydrocast.ingestion.wra_rainfall_alert_api \
+            --county 10010
+
+  # WRA Open Data rejects GitHub-hosted runners (#83). A separate job keeps a failed warning
+  # contract or a missing WRA_API_KEY from hiding the flood-sensor result, and the other way round.
+  host-bound-wra-flood-sensors:
+    runs-on: [self-hosted, linux, x64, minxiong-hydrocast]
+    timeout-minutes: 10
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Require host runtime
+        run: |
+          test -x "$HOME/.local/share/minxiong-hydrocast/venv/bin/python" || {
+            echo "::error::MinxiongHydroCast host runtime is not installed"
+            exit 1
+          }
+
+      - name: Validate WRA IoW flood-sensor contracts
+        env:
+          PYTHONPATH: src
+        run: |
+          "$HOME/.local/share/minxiong-hydrocast/venv/bin/python" \
+            -m minxionghydrocast.ingestion.wra_flood_sensor_api \
             --county 10010

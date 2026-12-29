@@ -161,10 +161,11 @@ The drill target is separate from live operations and must never replace the act
 routine test. The daily retention window is 30 days. A second storage device or remote backup is
 still required to protect against loss of the entire host or mounted volume.
 
-## Host-bound official contract
+## Host-bound official contracts
 
-WRA rainfall-warning credentials can be restricted by source host. Install the repository runner
-only after the base runtime is healthy:
+WRA rainfall-warning credentials can be restricted by source host, and WRA Open Data rejects
+requests from GitHub-hosted runners. Install the repository runner only after the base runtime is
+healthy:
 
 ```bash
 deploy/single-host/install-actions-runner.sh
@@ -173,8 +174,9 @@ systemctl --user --no-pager status minxiong-hydrocast-runner.service
 
 The installer obtains a short-lived registration token through the authenticated `gh` session,
 verifies the official runner asset digest, and applies the `minxiong-hydrocast` label. The workflow
-runs only by schedule or manual dispatch. CWA and public WRA IoW checks stay on GitHub-hosted
-runners; only the WRA warning check runs on this dedicated host.
+runs only by schedule or manual dispatch. The CWA check stays on GitHub-hosted runners. The WRA
+warning and IoW flood-sensor checks run on this dedicated host as two separate jobs, one after the
+other. Both use the installed virtual environment with the checked-out source.
 
 ## Seven-day shadow gate
 
