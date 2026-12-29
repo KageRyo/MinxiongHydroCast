@@ -1,3 +1,8 @@
+from datetime import datetime
+
+import pytest
+
+from minxionghydrocast.validation import normalization
 from minxionghydrocast.validation.normalization import (
     normalize_datetime,
     normalize_rainfall_mm,
@@ -11,6 +16,31 @@ def test_normalize_datetime_uses_production_year_and_taipei_timezone():
         normalize_datetime("07-05 09:20", production_time="2026-07-05 09:37")
         == "2026-07-05T09:20:00+08:00"
     )
+
+
+@pytest.mark.parametrize(
+    ("value", "production_time", "expected"),
+    [
+        ("12-31 23:50", "2027-01-01 00:05", "2026-12-31T23:50:00+08:00"),
+        ("01-01 00:00", "2027-01-01 00:05", "2027-01-01T00:00:00+08:00"),
+        ("01-01 00:00", "2026-12-31T16:05:00+00:00", "2027-01-01T00:00:00+08:00"),
+        ("12-31 23:50", "2026-12-31 23:55", "2026-12-31T23:50:00+08:00"),
+        ("02-29 10:00", "2028-02-29 10:05", "2028-02-29T10:00:00+08:00"),
+    ],
+)
+def test_normalize_datetime_across_new_year(value, production_time, expected):
+    assert normalize_datetime(value, production_time=production_time) == expected
+
+
+def test_normalize_datetime_across_new_year_without_production_time(monkeypatch):
+    class NewYear(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls(2027, 1, 1, 0, 5, tzinfo=tz)
+
+    monkeypatch.setattr(normalization, "datetime", NewYear)
+
+    assert normalize_datetime("12-31 23:50") == "2026-12-31T23:50:00+08:00"
 
 
 def test_normalize_numeric_fields():

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from datetime import datetime
+from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 TAIPEI_TZ = ZoneInfo("Asia/Taipei")
@@ -47,13 +47,18 @@ def normalize_datetime(
         except ValueError:
             pass
 
-    inferred_year = infer_year(production_time)
-    for pattern in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M"):
-        try:
-            parsed = datetime.strptime(f"{inferred_year}-{text}", pattern).replace(tzinfo=timezone)
-            return parsed.isoformat(timespec="seconds")
-        except ValueError:
-            pass
+    produced_at = normalize_datetime(production_time) if production_time else ""
+    reference = datetime.fromisoformat(produced_at) if produced_at else datetime.now(timezone)
+    inferred_year = reference.year if produced_at else infer_year(production_time)
+    # An observation is not newer than its page. On 1 January, "12-31 23:50" is from last year.
+    for year in (inferred_year, inferred_year - 1):
+        for pattern in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M"):
+            try:
+                parsed = datetime.strptime(f"{year}-{text}", pattern).replace(tzinfo=timezone)
+            except ValueError:
+                continue
+            if parsed <= reference + timedelta(days=1):
+                return parsed.isoformat(timespec="seconds")
 
     return ""
 
