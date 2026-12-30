@@ -246,19 +246,24 @@ def download_event_frames(
         if output_path.exists() and not overwrite:
             raise FileExistsError(f"output already exists: {output_path}")
         response = None
+        failure = ""
         for attempt in range(1, retry_attempts + 1):
             try:
                 response = http_get(authorized_url, timeout=timeout, verify=verify_tls)
                 response.raise_for_status()
+                failure = ""
                 break
             except Exception as exc:
-                if attempt == retry_attempts:
-                    # The raw error can hold the API key in its URL; keep it out of tracebacks.
-                    raise RuntimeError(
-                        "CWA frame request failed after "
-                        f"{attempt} attempts for {redacted_source_url}: {type(exc).__name__}"
-                    ) from None
+                # The raw error can hold the API key in its URL. Leave this block before raising
+                # or waiting, so that no later traceback is chained to it.
+                failure = type(exc).__name__
+            if attempt < retry_attempts:
                 time.sleep(retry_backoff_seconds * (2 ** (attempt - 1)))
+        if failure:
+            raise RuntimeError(
+                f"CWA frame request failed after {retry_attempts} attempts for "
+                f"{redacted_source_url}: {failure}"
+            )
         if response is None:
             raise AssertionError("CWA frame retry loop terminated unexpectedly")
         if looks_like_cwa_auth_error(response.content):

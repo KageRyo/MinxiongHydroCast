@@ -122,6 +122,8 @@ def download_history_data(
     if not verify_tls:
         disable_warnings(InsecureRequestWarning)
 
+    response = None
+    failure = ""
     try:
         response = http_get(
             request.endpoint,
@@ -131,13 +133,14 @@ def download_history_data(
         )
         response.raise_for_status()
     except Exception as exc:
-        status_code = getattr(locals().get("response", None), "status_code", None)
+        status_code = getattr(response, "status_code", None)
         status_detail = f" HTTP {status_code}" if status_code is not None else ""
-        # The raw error can hold the API key in its URL; keep it out of tracebacks.
+        # The raw error can hold the API key in its URL, so raise outside this block.
+        failure = f"{type(exc).__name__}{status_detail}"
+    if failure or response is None:
         raise RuntimeError(
-            "CWA history data request failed for "
-            f"{request.redacted_url()}: {type(exc).__name__}{status_detail}"
-        ) from None
+            f"CWA history data request failed for {request.redacted_url()}: {failure}"
+        )
     if looks_like_cwa_auth_error(response.content):
         raise RuntimeError("CWA rejected the Authorization key")
     if not response.content:

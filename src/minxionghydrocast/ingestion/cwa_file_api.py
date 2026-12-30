@@ -16,6 +16,7 @@ from urllib3.exceptions import InsecureRequestWarning
 from urllib3 import disable_warnings
 
 from minxionghydrocast.config import get_settings
+from minxionghydrocast.ingestion.credentials import redact_authorization_url
 from minxionghydrocast.io.data_store import atomic_write_bytes
 from minxionghydrocast.io.run_summary import (
     DEFAULT_RUN_LOG_PATH,
@@ -105,14 +106,6 @@ def append_query(url: str, params: dict[str, str]) -> str:
     return urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(query), parts.fragment))
 
 
-def redact_authorization_url(url: str) -> str:
-    parts = urlsplit(url)
-    query = []
-    for key, value in parse_qsl(parts.query, keep_blank_values=True):
-        query.append((key, "REDACTED" if key == "Authorization" else value))
-    return urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(query), parts.fragment))
-
-
 def output_path_for_request(
     request: CwaDownloadRequest,
     *,
@@ -161,6 +154,7 @@ def download_cwa_file(
         disable_warnings(InsecureRequestWarning)
 
     response = None
+    failure = ""
     for attempt in range(1, retry_attempts + 1):
         try:
             response = http_get(
@@ -170,15 +164,19 @@ def download_cwa_file(
                 verify=verify_tls,
             )
             response.raise_for_status()
+            failure = ""
             break
         except Exception as exc:
-            if attempt == retry_attempts:
-                # The raw error can hold the API key in its URL; keep it out of tracebacks.
-                raise RuntimeError(
-                    "CWA request failed after "
-                    f"{attempt} attempts for {request.redacted_url()}: {type(exc).__name__}"
-                ) from None
+            # The raw error can hold the API key in its URL. Leave this block before raising or
+            # waiting, so that no later traceback is chained to it.
+            failure = type(exc).__name__
+        if attempt < retry_attempts:
             time.sleep(retry_backoff_seconds * (2 ** (attempt - 1)))
+    if failure:
+        raise RuntimeError(
+            f"CWA request failed after {retry_attempts} attempts for "
+            f"{request.redacted_url()}: {failure}"
+        )
     if response is None:
         raise AssertionError("CWA file retry loop terminated unexpectedly")
     if looks_like_cwa_auth_error(response.content):

@@ -192,6 +192,7 @@ class ReliableJsonClient:
         last_error_kind = "transport"
         for attempt in range(1, self._retry_policy.attempts + 1):
             self._rate_limit()
+            failure = ""
             try:
                 response = self._http_get(
                     url,
@@ -212,13 +213,16 @@ class ReliableJsonClient:
             except SourceRequestError:
                 raise
             except Exception as exc:
+                # The raw error can hold the API key in its URL. Leave this block before raising or
+                # waiting, so that no later traceback is chained to it.
+                failure = type(exc).__name__
+            if failure:
                 if attempt == self._retry_policy.attempts:
-                    # The raw error can hold the API key in its URL; keep it out of tracebacks.
                     raise SourceRequestError(
                         last_error_kind,
                         f"official source request failed after {attempt} attempts: "
-                        f"{redacted_url} ({type(exc).__name__})",
-                    ) from None
+                        f"{redacted_url} ({failure})",
+                    )
                 self._retry(kind=last_error_kind, attempt=attempt, redacted_url=redacted_url)
                 continue
 

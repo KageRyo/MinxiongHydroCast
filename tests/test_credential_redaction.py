@@ -7,6 +7,7 @@ import traceback
 import pytest
 import requests
 
+from minxionghydrocast.ingestion.credentials import redact_authorization_url
 from minxionghydrocast.ingestion.cwa_event_collector import (
     CwaEventFrame,
     CwaEventPlan,
@@ -115,8 +116,85 @@ def test_failed_request_traceback_hides_api_key(request_source, failure, tmp_pat
 
     rendered = "".join(traceback.format_exception(exc_info.value))
     assert error_name in rendered
+    assert exc_info.value.__cause__ is None
+    assert exc_info.value.__context__ is None
     assert API_KEY not in rendered
     assert API_KEY not in caplog.text
+
+
+def interrupt(_seconds):
+    raise KeyboardInterrupt
+
+
+@pytest.mark.parametrize("command", ["file", "frames", "json"])
+def test_interrupting_a_retry_wait_hides_api_key(command, monkeypatch, tmp_path):
+    monkeypatch.setattr("time.sleep", interrupt)
+    frame = CwaEventFrame(data_time=DATA_TIME, url="", filename="frame.json", file_format="JSON")
+    with pytest.raises(KeyboardInterrupt) as exc_info:
+        if command == "file":
+            download_cwa_file(
+                CwaDownloadRequest(data_id="O-A0059-001"),
+                authorization=API_KEY,
+                output_path=tmp_path / "radar.json",
+                http_get=failing_get,
+            )
+        elif command == "frames":
+            download_event_frames(
+                CwaEventPlan(
+                    event_id="event",
+                    data_id="O-A0059-001",
+                    start_time=DATA_TIME,
+                    end_time=DATA_TIME,
+                    frame_count=1,
+                    frames=(frame,),
+                ),
+                output_dir=tmp_path,
+                authorization=API_KEY,
+                http_get=failing_get,
+            )
+        else:
+            CwaRainGaugeAdapter(
+                authorization=API_KEY,
+                county_code="10010",
+                client=ReliableJsonClient(http_get=failing_get, sleep=interrupt),
+            ).collect()
+
+    assert API_KEY not in "".join(traceback.format_exception(exc_info.value))
+
+
+@pytest.mark.parametrize(
+    ("logger", "message"),
+    [
+        ("urllib3.connection", "Failed to parse headers (url=%s): %s"),
+        ("urllib3.connectionpool", 'https://host:443 "GET %s HTTP/1.1" 200 %s'),
+    ],
+)
+def test_urllib3_logs_hide_api_key(logger, message, caplog):
+    with caplog.at_level(logging.DEBUG):
+        logging.getLogger(logger).warning(
+            message, f"https://host/x?Authorization={API_KEY}&format=JSON", "detail"
+        )
+
+    assert API_KEY not in caplog.text
+    assert "https://host/x?Authorization=REDACTED&format=JSON" in caplog.text
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        f"https://host/x?Authorization={API_KEY}&format=JSON",
+        f"https://host/x?authorization={API_KEY}",
+        f"https://host/login?next=%2Fx%3FAuthorization%3D{API_KEY}%26format%3DJSON&lang=zh",
+        "https://host/login?next=CWA-01234567-89AB-CDEF-0123-456789ABCDEF",
+    ],
+)
+def test_redirect_targets_are_stored_without_api_key(url):
+    redacted = redact_authorization_url(url)
+
+    assert API_KEY not in redacted
+    assert "CWA-01234567" not in redacted
+    assert redacted.startswith("https://host/")
+    assert "REDACTED" in redacted
 
 
 def test_event_discovery_failure_log_hides_api_key(failure, monkeypatch, tmp_path, caplog):
