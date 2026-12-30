@@ -9,7 +9,7 @@ All notable changes to MinxiongHydroCast are documented here. The project follow
 
 ### Security
 
-- Keep the CWA API key out of tracebacks and logs when a CWA request fails, including urllib3's own log messages and a run stopped with Ctrl-C during a retry. Before, a failed request in `mhc event discover` wrote the key to the log.
+- Keep the CWA API key out of tracebacks and logs when a CWA request fails, including urllib3's own log messages and a run stopped with Ctrl-C during a retry. Before, `mhc event discover` wrote the key to the log when `opendata.cwa.gov.tw` returned an HTTP error or could not be reached.
 - Redact the key in stored source URLs also after an unusual redirect.
 
 ### Changed
