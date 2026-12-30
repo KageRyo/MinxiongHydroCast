@@ -1,6 +1,9 @@
 import json
 import os
+import subprocess
+import sys
 from datetime import datetime, timedelta
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -142,11 +145,18 @@ def test_collection_lock_rejects_overlapping_process(tmp_path):
                 pass
 
 
-def test_collection_lock_recovers_after_process_dies(tmp_path):
+@pytest.mark.parametrize(
+    "recorded_pid",
+    [os.getpid(), os.getppid(), 99_999_999],
+    ids=["own-pid", "other-live-pid", "dead-pid"],
+)
+def test_collection_lock_ignores_pid_left_by_a_killed_run(tmp_path, recorded_pid):
+    # After a restart, or in a container where every run is PID 1, the PID of a killed run can
+    # belong to this process or to an unrelated live one.
     store = SnapshotStore(tmp_path / "operations")
     store.initialize()
     store.lock_path.write_text(
-        json.dumps({"pid": 99_999_999, "acquired_at": "2026-07-11T10:00:00+08:00"}),
+        json.dumps({"pid": recorded_pid, "acquired_at": "2026-07-11T10:00:00+08:00"}),
         encoding="utf-8",
     )
 
@@ -157,16 +167,35 @@ def test_collection_lock_recovers_after_process_dies(tmp_path):
     assert not store.lock_path.exists()
 
 
-def test_collection_lock_does_not_delete_new_partial_lock(tmp_path):
+def test_collection_lock_is_held_across_processes_until_the_owner_dies(tmp_path):
     store = SnapshotStore(tmp_path / "operations")
-    store.initialize()
-    store.lock_path.write_text("", encoding="utf-8")
+    owner = subprocess.Popen(
+        [
+            sys.executable,
+            "-c",
+            "import sys, time\n"
+            "from pathlib import Path\n"
+            "from minxionghydrocast.operations.snapshot_store import SnapshotStore\n"
+            "with SnapshotStore(Path(sys.argv[1])).collection_lock():\n"
+            "    print('locked', flush=True)\n"
+            "    time.sleep(60)\n",
+            str(store.root),
+        ],
+        env={**os.environ, "PYTHONPATH": str(Path(snapshot_store.__file__).parents[2])},
+        stdout=subprocess.PIPE,
+        text=True,
+    )
+    try:
+        assert owner.stdout.readline() == "locked\n"
+        with pytest.raises(RunLockError, match="collection already running"):
+            with store.collection_lock():
+                pass
+    finally:
+        owner.kill()
+        owner.communicate()
 
-    with pytest.raises(RunLockError, match="collection already running"):
-        with store.collection_lock():
-            pass
-
-    assert store.lock_path.exists()
+    with store.collection_lock():
+        pass
 
 
 def test_prune_removes_expired_unreferenced_snapshots(tmp_path):
