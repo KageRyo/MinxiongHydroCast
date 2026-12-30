@@ -44,7 +44,12 @@ from minxionghydrocast.operations.features import (
     build_region_feature,
 )
 from minxionghydrocast.region_profiles import RegionProfile, load_region_profile
-from minxionghydrocast.operations.snapshot_store import DatasetPayload, SnapshotStore
+from minxionghydrocast.operations.snapshot_store import (
+    DatasetPayload,
+    RunLockError,
+    SnapshotStore,
+    SnapshotStoreError,
+)
 
 TAIPEI_TZ = ZoneInfo("Asia/Taipei")
 PIPELINE_NAME = "operational_observations"
@@ -850,7 +855,17 @@ def run_scheduler(
             print(f"[ERROR] Operational collection failed: {exc}")
             if interval_seconds is None:
                 raise
-        removed = store.prune(retention_days=retention_days)
+        removed: list[str] = []
+        try:
+            with store.collection_lock():
+                removed = store.prune(retention_days=retention_days)
+        except RunLockError:
+            # A backup or another run is using the store. The next run prunes.
+            pass
+        except (OSError, SnapshotStoreError) as exc:
+            print(f"[ERROR] Snapshot pruning failed: {exc}")
+            if interval_seconds is None:
+                raise
         if removed:
             print(f"[INFO] Pruned {len(removed)} expired snapshots.")
         if interval_seconds is None:
