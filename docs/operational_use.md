@@ -100,8 +100,9 @@ mhc collect \
   --flood-risk-areas data/processed/flood_risk_areas.csv
 ```
 
-Only one collector may write a store at a time. A process lock rejects overlapping runs and
-automatically recovers when the recorded process no longer exists.
+Only one collector may write a store at a time. A kernel lock on `.collector.lock` rejects
+overlapping runs. It is released when its process ends, so a killed run or a stopped container does
+not block the next one.
 
 ## Snapshot Storage
 
