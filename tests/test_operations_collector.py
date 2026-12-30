@@ -91,6 +91,58 @@ def test_collection_failure_is_recorded_without_replacing_latest(tmp_path, monke
     assert store.read_latest_attempt()["failure_reason"] == "source unavailable"
 
 
+def run_one_interval(store: SnapshotStore, tmp_path, monkeypatch) -> None:
+    def stop_scheduler(_seconds):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(collector.time, "sleep", stop_scheduler)
+    with pytest.raises(KeyboardInterrupt):
+        collector.run_scheduler(
+            store,
+            interval_seconds=600,
+            retention_days=1,
+            mode="demo",
+            county="10010",
+            headed=False,
+            timeout=1000,
+            debug_dir=None,
+            max_age_minutes=30,
+            summary_output=tmp_path / "summary.json",
+            log_output=tmp_path / "runs.jsonl",
+        )
+
+
+def test_scheduler_does_not_prune_while_a_backup_holds_the_store(tmp_path, monkeypatch):
+    store = SnapshotStore(tmp_path / "operations")
+    expired = run_demo(store, tmp_path, datetime(2026, 7, 11, 10, 0, tzinfo=TAIPEI_TZ))
+    manifest_path = store.snapshots_dir / expired["snapshot_id"] / "manifest.json"
+    manifest_path.write_text(
+        json.dumps({**expired, "completed_at": "2026-07-11T10:00:00+08:00"}), encoding="utf-8"
+    )
+    run_demo(store, tmp_path, datetime(2026, 7, 11, 10, 10, tzinfo=TAIPEI_TZ))
+
+    with store.collection_lock():
+        run_one_interval(store, tmp_path, monkeypatch)
+    assert manifest_path.is_file()
+
+    run_one_interval(store, tmp_path, monkeypatch)
+    assert not manifest_path.exists()
+
+
+def test_scheduler_keeps_running_when_pruning_fails(tmp_path, monkeypatch, capsys):
+    store = SnapshotStore(tmp_path / "operations")
+    run_demo(store, tmp_path, datetime(2026, 7, 11, 10, 0, tzinfo=TAIPEI_TZ))
+    store.latest_path.write_text("{not-json", encoding="utf-8")
+
+    def fail_collection(**_kwargs):
+        raise RuntimeError("source unavailable")
+
+    monkeypatch.setattr(collector, "collect_records", fail_collection)
+    run_one_interval(store, tmp_path, monkeypatch)
+
+    assert "Snapshot pruning failed: invalid snapshot pointer" in capsys.readouterr().out
+
+
 def test_schema_drift_failure_kind_is_recorded(tmp_path, monkeypatch):
     store = SnapshotStore(tmp_path / "operations")
     now = datetime(2026, 7, 11, 10, 0, tzinfo=TAIPEI_TZ)
