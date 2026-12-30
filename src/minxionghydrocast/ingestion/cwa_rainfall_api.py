@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import math
 from datetime import datetime
 from typing import Literal
 from urllib.parse import urlencode
@@ -133,6 +134,12 @@ def _precipitation(value: str) -> str:
             "schema_drift",
             f"CWA {DATA_ID} precipitation is not numeric",
         ) from exc
+    # float() also accepts "NaN" and "Infinity", which pass the comparisons below.
+    if not math.isfinite(parsed):
+        raise SourceSchemaError(
+            "schema_drift",
+            f"CWA {DATA_ID} precipitation is not a finite number",
+        )
     if parsed in INVALID_PRECIPITATION or parsed < 0:
         return ""
     return f"{parsed:g}"
