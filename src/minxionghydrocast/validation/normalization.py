@@ -49,19 +49,34 @@ def normalize_datetime(
 
     produced_at = normalize_datetime(production_time, timezone=timezone) if production_time else ""
     reference = datetime.fromisoformat(produced_at) if produced_at else datetime.now(timezone)
-    inferred_year = reference.year if produced_at else infer_year(production_time)
-    # An observation is not newer than its page, apart from small clock differences. Around New
-    # Year, "12-31 23:50" can be from last year and "01-01 00:00" from the next one.
-    for year in (inferred_year + 1, inferred_year, inferred_year - 1):
-        for pattern in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M"):
-            try:
-                parsed = datetime.strptime(f"{year}-{text}", pattern).replace(tzinfo=timezone)
-            except ValueError:
-                continue
-            if parsed <= reference + timedelta(days=1):
-                return parsed.isoformat(timespec="seconds")
+    page_year = reference.year if produced_at else infer_year(production_time)
+    if page_year != reference.year:
+        # An older page: only the year of its production time is readable.
+        parsed = _parse_with_year(text, page_year, timezone)
+        return parsed.isoformat(timespec="seconds") if parsed else ""
+
+    # An observation is not newer than its page, apart from clock differences. Around New Year,
+    # "12-31 23:50" can be from last year and "01-01 00:00" from the next one. The next year gets
+    # a short allowance, so that a sensor stuck since 1 January stays old on 31 December.
+    for year, allowance in (
+        (page_year + 1, timedelta(hours=1)),
+        (page_year, timedelta(days=1)),
+        (page_year - 1, timedelta(days=1)),
+    ):
+        parsed = _parse_with_year(text, year, timezone)
+        if parsed and parsed - reference <= allowance:
+            return parsed.isoformat(timespec="seconds")
 
     return ""
+
+
+def _parse_with_year(text: str, year: int, timezone: ZoneInfo) -> datetime | None:
+    for pattern in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M"):
+        try:
+            return datetime.strptime(f"{year}-{text}", pattern).replace(tzinfo=timezone)
+        except ValueError:
+            pass
+    return None
 
 
 def numeric_text(value: str) -> str:
