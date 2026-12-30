@@ -2,7 +2,9 @@
 
 import logging
 import sys
+import threading
 import traceback
+from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
 import requests
@@ -162,21 +164,33 @@ def test_interrupting_a_retry_wait_hides_api_key(command, monkeypatch, tmp_path)
     assert API_KEY not in "".join(traceback.format_exception(exc_info.value))
 
 
-@pytest.mark.parametrize(
-    ("logger", "message"),
-    [
-        ("urllib3.connection", "Failed to parse headers (url=%s): %s"),
-        ("urllib3.connectionpool", 'https://host:443 "GET %s HTTP/1.1" 200 %s'),
-    ],
-)
-def test_urllib3_logs_hide_api_key(logger, message, caplog):
-    with caplog.at_level(logging.DEBUG):
-        logging.getLogger(logger).warning(
-            message, f"https://host/x?Authorization={API_KEY}&format=JSON", "detail"
-        )
+class MalformedHeaderHandler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.wfile.write(b"HTTP/1.1 200 OK\r\nbroken header line\r\nContent-Length: 0\r\n\r\n")
 
+    def log_message(self, *_args):
+        pass
+
+
+def test_urllib3_logs_hide_api_key(caplog):
+    server = HTTPServer(("127.0.0.1", 0), MalformedHeaderHandler)
+    thread = threading.Thread(target=server.handle_request)
+    thread.start()
+    try:
+        with caplog.at_level(logging.DEBUG):
+            requests.get(
+                f"http://127.0.0.1:{server.server_port}/x",
+                params={"Authorization": API_KEY, "format": "JSON"},
+                timeout=10,
+            )
+    finally:
+        thread.join(10)
+        server.server_close()
+
+    # One message each from urllib3.connection (WARNING) and urllib3.connectionpool (DEBUG).
+    assert "Failed to parse headers" in caplog.text
+    assert caplog.text.count("/x?Authorization=REDACTED&format=JSON") == 2
     assert API_KEY not in caplog.text
-    assert "https://host/x?Authorization=REDACTED&format=JSON" in caplog.text
 
 
 @pytest.mark.parametrize(
