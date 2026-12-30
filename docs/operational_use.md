@@ -260,7 +260,7 @@ The executable single-host profile under `deploy/systemd-user/` and `deploy/sing
 - optional Discord incoming-webhook delivery with redacted durable delivery results;
 - daily checksummed backups and an explicit restore command;
 - hourly shadow-gate evaluation;
-- a dedicated self-hosted runner for the host-bound WRA warning contract.
+- a dedicated self-hosted runner for the host-bound WRA warning and flood-sensor contracts.
 
 The single-host installer uses:
 
@@ -276,9 +276,10 @@ templates remain available when a dedicated service account and `/var/lib` layou
 The scheduled `.github/workflows/cwa-live-contract.yml` workflow, named `Official Live Contracts`,
 exercises the official CWA rain, WRA rainfall-warning, and WRA IoW contracts. Configure the
 repository secrets `CWA_API_KEY` and `WRA_API_KEY`; the workflow fails explicitly when a required
-secret is absent and never prints either key or an unredacted credential-bearing request. CWA and
-IoW run on GitHub-hosted infrastructure. The WRA warning job uses the dedicated host label because
-the credential can be constrained by source host.
+secret is absent and never prints either key or an unredacted credential-bearing request. The CWA
+check runs on GitHub-hosted infrastructure. Both WRA checks use the dedicated host label: the
+warning credential can be constrained by source host, and WRA Open Data rejects requests from
+GitHub-hosted runners. Each WRA contract is its own job, so one failure does not hide the other.
 
 Prefer the systemd timer over the in-process interval loop on a single Linux host, because the
 timer records each attempt independently and uses `Persistent=true` after downtime. The deployed
