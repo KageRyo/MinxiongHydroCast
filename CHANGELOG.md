@@ -5,6 +5,27 @@ All notable changes to MinxiongHydroCast are documented here. The project follow
 
 ## [Unreleased]
 
+## [0.1.13] - 2026-12-30
+
+### Security
+
+- Keep the CWA API key out of tracebacks and logs when a CWA request fails, including urllib3's own log messages and a run stopped with Ctrl-C during a retry. Before, a failed request in `mhc event discover` wrote the key to the log.
+- Redact the key in stored source URLs also after an unusual redirect.
+
+### Changed
+
+- The snapshot store uses a kernel lock. Do not upgrade while a collection or backup is running, because old and new versions do not see each other's lock.
+- Failed attempts are stored in one step, pruning waits for a running backup, and one damaged manifest no longer stops pruning.
+- Remove `MINXIONGHYDROCAST_MAX_AGE_MINUTES` and `MINXIONGHYDROCAST_FLOOD_MAX_AGE_MINUTES`. They had no effect since v0.1.1.
+
+### Fixed
+
+- Read page times such as `12-31 23:50` as last year when the page was produced after New Year.
+- Report a failed first collection as `collector_error` with its reason instead of `storage_error`.
+- Treat blank environment values as unset.
+- Reject CWA rainfall values that are not finite numbers.
+- Correct the labels of the `mhc source` checks.
+
 ## [0.1.12] - 2026-12-02
 
 ### Security
