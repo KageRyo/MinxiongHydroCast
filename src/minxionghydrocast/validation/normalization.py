@@ -47,11 +47,12 @@ def normalize_datetime(
         except ValueError:
             pass
 
-    produced_at = normalize_datetime(production_time) if production_time else ""
+    produced_at = normalize_datetime(production_time, timezone=timezone) if production_time else ""
     reference = datetime.fromisoformat(produced_at) if produced_at else datetime.now(timezone)
     inferred_year = reference.year if produced_at else infer_year(production_time)
-    # An observation is not newer than its page. On 1 January, "12-31 23:50" is from last year.
-    for year in (inferred_year, inferred_year - 1):
+    # An observation is not newer than its page, apart from small clock differences. Around New
+    # Year, "12-31 23:50" can be from last year and "01-01 00:00" from the next one.
+    for year in (inferred_year + 1, inferred_year, inferred_year - 1):
         for pattern in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M"):
             try:
                 parsed = datetime.strptime(f"{year}-{text}", pattern).replace(tzinfo=timezone)
