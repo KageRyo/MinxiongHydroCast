@@ -161,6 +161,29 @@ def test_status_reports_collector_error_without_hiding_last_snapshot(tmp_path):
     assert status.latest_attempt.failure_reason == "source unavailable"
 
 
+def test_status_reports_collector_error_when_the_first_collection_fails(tmp_path):
+    store = SnapshotStore(tmp_path / "operations")
+    failed_at = datetime(2026, 7, 11, 10, 0, tzinfo=TAIPEI_TZ)
+    retries = {"total": 1, "counts": [{"source": "official_http", "reason": "http", "count": 1}]}
+    store.publish_failure(
+        mode="live",
+        started_at=failed_at.isoformat(),
+        completed_at=failed_at.isoformat(),
+        failure_reason="missing CWA_API_KEY",
+        metadata={"source_retries": {"rain_gauges": retries}},
+        now=failed_at,
+    )
+
+    status = status_payload(store, now=failed_at)
+
+    assert status.state == "collector_error"
+    assert status.ready is False
+    assert status.latest_snapshot is None
+    assert status.latest_attempt.status == "error"
+    assert status.latest_attempt.failure_reason == "missing CWA_API_KEY"
+    assert status.source_retries["rain_gauges"].total == 1
+
+
 def test_status_reports_corrupt_pointer_as_storage_error(tmp_path):
     store = SnapshotStore(tmp_path / "operations")
     store.initialize()

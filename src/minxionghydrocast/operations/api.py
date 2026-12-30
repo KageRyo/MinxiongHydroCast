@@ -18,6 +18,7 @@ from minxionghydrocast import __version__
 from minxionghydrocast.operations.collector import DEFAULT_STORE
 from minxionghydrocast.operations.health import aggregate_health, refresh_dataset_health
 from minxionghydrocast.operations.schemas import (
+    AttemptSummary,
     DatasetResponse,
     ErrorResponse,
     ForecastResponse,
@@ -75,6 +76,17 @@ def _source_retries(manifest: dict[str, Any] | None) -> dict[str, object]:
     return source_retries
 
 
+def _attempt_summary(attempt: dict[str, Any] | None) -> AttemptSummary | None:
+    if attempt is None:
+        return None
+    return AttemptSummary(
+        snapshot_id=attempt["snapshot_id"],
+        status=attempt["status"],
+        completed_at=attempt["completed_at"],
+        failure_reason=attempt.get("failure_reason", ""),
+    )
+
+
 def status_payload(
     store: SnapshotStore,
     *,
@@ -116,7 +128,7 @@ def _validated_status_payload(store: SnapshotStore, *, now: datetime) -> StatusR
             ready=False,
             checked_at=now.isoformat(timespec="seconds"),
             latest_snapshot=None,
-            latest_attempt=attempt,
+            latest_attempt=_attempt_summary(attempt),
             datasets={},
             source_retries=_source_retries(attempt),
         )
@@ -133,14 +145,7 @@ def _validated_status_payload(store: SnapshotStore, *, now: datetime) -> StatusR
                 "mode": latest["mode"],
                 "completed_at": latest["completed_at"],
             },
-            latest_attempt={
-                "snapshot_id": attempt["snapshot_id"],
-                "status": attempt["status"],
-                "completed_at": attempt["completed_at"],
-                "failure_reason": attempt.get("failure_reason", ""),
-            }
-            if attempt
-            else None,
+            latest_attempt=_attempt_summary(attempt),
             datasets=latest.get("datasets", {}),
             source_retries=_source_retries(attempt or latest),
         )
@@ -173,14 +178,7 @@ def _validated_status_payload(store: SnapshotStore, *, now: datetime) -> StatusR
             "completed_at": latest["completed_at"],
             "health": health,
         },
-        latest_attempt={
-            "snapshot_id": attempt["snapshot_id"],
-            "status": attempt["status"],
-            "completed_at": attempt["completed_at"],
-            "failure_reason": attempt.get("failure_reason", ""),
-        }
-        if attempt
-        else None,
+        latest_attempt=_attempt_summary(attempt),
         datasets=refreshed_datasets,
         source_retries=_source_retries(attempt or latest),
     )
