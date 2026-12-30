@@ -100,6 +100,23 @@ def test_cwa_adapter_rejects_schema_drift_without_fallback():
     assert exc_info.value.kind == "schema_drift"
 
 
+@pytest.mark.parametrize("value", ["NaN", "Infinity"])
+def test_cwa_adapter_rejects_rainfall_that_is_not_a_finite_number(value):
+    text = FIXTURE.read_text(encoding="utf-8")
+    assert '"3.5"' in text
+    adapter = CwaRainGaugeAdapter(
+        authorization="key",
+        county_code="10010",
+        client=client_for(json.loads(text.replace('"3.5"', f'"{value}"'))),
+        now=datetime(2026, 7, 11, 23, 25, tzinfo=TAIPEI_TZ),
+    )
+
+    with pytest.raises(SourceSchemaError) as exc_info:
+        adapter.collect()
+
+    assert exc_info.value.kind == "schema_drift"
+
+
 def test_cwa_adapter_requires_key_before_request():
     adapter = CwaRainGaugeAdapter(
         authorization="",

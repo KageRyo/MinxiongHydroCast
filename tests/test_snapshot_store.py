@@ -1,10 +1,14 @@
 import json
 import os
+import subprocess
+import sys
 from datetime import datetime, timedelta
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import pytest
 
+from minxionghydrocast.operations import snapshot_store
 from minxionghydrocast.operations.snapshot_store import (
     DatasetPayload,
     RunLockError,
@@ -141,11 +145,18 @@ def test_collection_lock_rejects_overlapping_process(tmp_path):
                 pass
 
 
-def test_collection_lock_recovers_after_process_dies(tmp_path):
+@pytest.mark.parametrize(
+    "recorded_pid",
+    [os.getpid(), os.getppid(), 99_999_999],
+    ids=["own-pid", "other-live-pid", "dead-pid"],
+)
+def test_collection_lock_ignores_pid_left_by_a_killed_run(tmp_path, recorded_pid):
+    # After a restart, or in a container where every run is PID 1, the PID of a killed run can
+    # belong to this process or to an unrelated live one.
     store = SnapshotStore(tmp_path / "operations")
     store.initialize()
     store.lock_path.write_text(
-        json.dumps({"pid": 99_999_999, "acquired_at": "2026-07-11T10:00:00+08:00"}),
+        json.dumps({"pid": recorded_pid, "acquired_at": "2026-07-11T10:00:00+08:00"}),
         encoding="utf-8",
     )
 
@@ -156,16 +167,35 @@ def test_collection_lock_recovers_after_process_dies(tmp_path):
     assert not store.lock_path.exists()
 
 
-def test_collection_lock_does_not_delete_new_partial_lock(tmp_path):
+def test_collection_lock_is_held_across_processes_until_the_owner_dies(tmp_path):
     store = SnapshotStore(tmp_path / "operations")
-    store.initialize()
-    store.lock_path.write_text("", encoding="utf-8")
+    owner = subprocess.Popen(
+        [
+            sys.executable,
+            "-c",
+            "import sys, time\n"
+            "from pathlib import Path\n"
+            "from minxionghydrocast.operations.snapshot_store import SnapshotStore\n"
+            "with SnapshotStore(Path(sys.argv[1])).collection_lock():\n"
+            "    print('locked', flush=True)\n"
+            "    time.sleep(60)\n",
+            str(store.root),
+        ],
+        env={**os.environ, "PYTHONPATH": str(Path(snapshot_store.__file__).parents[2])},
+        stdout=subprocess.PIPE,
+        text=True,
+    )
+    try:
+        assert owner.stdout.readline() == "locked\n"
+        with pytest.raises(RunLockError, match="collection already running"):
+            with store.collection_lock():
+                pass
+    finally:
+        owner.kill()
+        owner.communicate()
 
-    with pytest.raises(RunLockError, match="collection already running"):
-        with store.collection_lock():
-            pass
-
-    assert store.lock_path.exists()
+    with store.collection_lock():
+        pass
 
 
 def test_prune_removes_expired_unreferenced_snapshots(tmp_path):
@@ -179,3 +209,36 @@ def test_prune_removes_expired_unreferenced_snapshots(tmp_path):
 
     assert removed == [old_manifest["snapshot_id"]]
     assert store.read_latest()["snapshot_id"] == recent_manifest["snapshot_id"]
+
+
+@pytest.mark.parametrize("content", ["", "[]", '{"completed_at": "2026-07-01T10:00:00"}'])
+def test_prune_keeps_unreadable_manifests_and_removes_the_rest(tmp_path, content):
+    store = SnapshotStore(tmp_path / "operations")
+    old = datetime(2026, 7, 1, 10, 0, tzinfo=TAIPEI_TZ)
+    recent = datetime(2026, 7, 11, 10, 0, tzinfo=TAIPEI_TZ)
+    damaged = publish(store, old)["snapshot_id"]
+    expired = publish(store, old)["snapshot_id"]
+    publish(store, recent)
+    (store.snapshots_dir / damaged / "manifest.json").write_text(content, encoding="utf-8")
+
+    assert store.prune(retention_days=5, now=recent) == [expired]
+    assert (store.snapshots_dir / damaged).is_dir()
+
+
+def test_interrupted_failure_record_leaves_no_partial_snapshot(tmp_path, monkeypatch):
+    store = SnapshotStore(tmp_path / "operations")
+
+    def killed_while_writing(path, payload):
+        path.write_bytes(payload[:10])
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(snapshot_store, "_write_bytes_durable", killed_while_writing)
+    with pytest.raises(KeyboardInterrupt):
+        store.publish_failure(
+            mode="live",
+            started_at="2026-07-11T10:00:00+08:00",
+            completed_at="2026-07-11T10:00:00+08:00",
+            failure_reason="source unavailable",
+        )
+
+    assert store.scan_manifests() == ([], [])

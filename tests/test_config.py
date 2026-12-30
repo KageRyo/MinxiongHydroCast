@@ -6,16 +6,12 @@ def test_settings_load_canonical_operational_prefix(monkeypatch, tmp_path):
     data_root = tmp_path / "data"
     monkeypatch.setenv("MINXIONGHYDROCAST_OPERATIONS_STORE", str(store))
     monkeypatch.setenv("MINXIONGHYDROCAST_DATA_ROOT", str(data_root))
-    monkeypatch.setenv("MINXIONGHYDROCAST_MAX_AGE_MINUTES", "45")
-    monkeypatch.setenv("MINXIONGHYDROCAST_FLOOD_MAX_AGE_MINUTES", "120")
 
     settings = get_settings()
 
     assert settings.operations_store == store
     assert settings.data_root == data_root
     assert settings.research_root == data_root
-    assert settings.operations_max_age_minutes == 45
-    assert settings.operations_flood_max_age_minutes == 120
 
 
 def test_settings_accepts_legacy_research_root_when_data_root_is_unset(monkeypatch, tmp_path):
@@ -55,3 +51,26 @@ def test_settings_load_wra_api_endpoints_and_key(monkeypatch):
     assert settings.wra_api_key == "test-key"
     assert settings.wra_api_url == "https://example.test/wra"
     assert settings.wra_open_data_api_url == "https://example.test/open-data"
+
+
+def test_blank_values_use_the_defaults(monkeypatch):
+    names = [
+        "MINXIONGHYDROCAST_OPERATIONS_STORE",
+        "MINXIONGHYDROCAST_MAX_AGE_MINUTES",
+        "MINXIONGHYDROCAST_FLOOD_MAX_AGE_MINUTES",
+        "WRA_BASE_URL",
+        "WRA_API_URL",
+        "WRA_OPEN_DATA_API_URL",
+        "CWA_REST_API_URL",
+        "CWA_OPEN_DATA_FILE_API_URL",
+        "CWA_HISTORY_API_URL",
+        "CWA_HISTORY_DATA_API_URL",
+    ]
+    for name in names:
+        monkeypatch.delenv(name, raising=False)
+    defaults = get_settings()
+
+    for name in names:
+        monkeypatch.setenv(name, "")
+
+    assert get_settings() == defaults

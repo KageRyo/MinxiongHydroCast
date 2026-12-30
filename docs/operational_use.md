@@ -100,8 +100,9 @@ mhc collect \
   --flood-risk-areas data/processed/flood_risk_areas.csv
 ```
 
-Only one collector may write a store at a time. A process lock rejects overlapping runs and
-automatically recovers when the recorded process no longer exists.
+Only one collector may write a store at a time. A kernel lock on `.collector.lock` rejects
+overlapping runs. It is released when its process ends, so a killed run or a stopped container does
+not block the next one.
 
 ## Snapshot Storage
 
@@ -134,7 +135,8 @@ checksums, and CSV headers. Corrupt pointers, manifests, or datasets produce a s
 `storage_error` readiness state instead of being treated as an empty or healthy store.
 
 Retention removes expired unreferenced snapshots. The latest readable snapshot and latest attempt
-are always protected. In deployment, mount this path on durable storage with filesystem-level
+are always protected. Pruning waits for the next run while a backup holds the store, and it leaves
+snapshots with an unreadable manifest in place for investigation. In deployment, mount this path on durable storage with filesystem-level
 backup and access control; the repository does not provide a remote object-store backend yet.
 
 ## API And Operator View

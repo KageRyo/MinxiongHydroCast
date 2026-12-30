@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 import csv
+import fcntl
 import hashlib
 import json
 import os
 import shutil
-import time
 import uuid
 from contextlib import contextmanager
 from dataclasses import dataclass, field
@@ -77,60 +77,46 @@ class SnapshotStore:
     def initialize(self) -> None:
         self.snapshots_dir.mkdir(parents=True, exist_ok=True)
 
-    def _remove_stale_lock(self) -> bool:
-        try:
-            payload = json.loads(self.lock_path.read_text(encoding="utf-8"))
-            pid = int(payload["pid"])
-        except FileNotFoundError:
-            return True
-        except (KeyError, TypeError, ValueError, json.JSONDecodeError):
+    def _open_locked(self) -> int:
+        while True:
+            descriptor = os.open(self.lock_path, os.O_CREAT | os.O_RDWR, 0o600)
+            acquired = False
             try:
-                lock_age_seconds = max(0.0, time.time() - self.lock_path.stat().st_mtime)
+                fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                # The previous owner removes the file on release, so the path may name a newer one.
+                acquired = os.path.samestat(os.fstat(descriptor), os.stat(self.lock_path))
+            except BlockingIOError as exc:
+                raise RunLockError(f"collection already running: {self.lock_path}") from exc
             except FileNotFoundError:
-                return True
-            if lock_age_seconds <= 60:
-                return False
-            self.lock_path.unlink(missing_ok=True)
-            return True
-        try:
-            os.kill(pid, 0)
-        except ProcessLookupError:
-            self.lock_path.unlink(missing_ok=True)
-            return True
-        except PermissionError:
-            return False
-        return False
+                pass
+            finally:
+                if not acquired:
+                    os.close(descriptor)
+            if acquired:
+                return descriptor
 
     @contextmanager
     def collection_lock(self) -> Iterator[None]:
+        """Serialize collection and backup with a kernel lock.
+
+        The kernel drops the lock when its owner exits, so a killed run cannot block the next one.
+        The recorded PID is only for people: after a restart, or in a container where every run is
+        PID 1, it can name an unrelated live process.
+        """
         self.initialize()
-        while True:
-            try:
-                descriptor = os.open(
-                    self.lock_path,
-                    os.O_CREAT | os.O_EXCL | os.O_WRONLY,
-                    0o600,
-                )
-                break
-            except FileExistsError as exc:
-                if self._remove_stale_lock():
-                    continue
-                raise RunLockError(f"collection already running: {self.lock_path}") from exc
+        descriptor = self._open_locked()
         try:
             payload = {
                 "pid": os.getpid(),
                 "acquired_at": datetime.now(TAIPEI_TZ).isoformat(timespec="seconds"),
             }
+            os.ftruncate(descriptor, 0)
             os.write(descriptor, _json_bytes(payload))
             os.fsync(descriptor)
-            os.close(descriptor)
             yield
         finally:
-            try:
-                os.close(descriptor)
-            except OSError:
-                pass
             self.lock_path.unlink(missing_ok=True)
+            os.close(descriptor)
 
     def _snapshot_id(self, now: datetime) -> str:
         timestamp = now.astimezone(TAIPEI_TZ).strftime("%Y%m%dT%H%M%S%f%z")
@@ -233,8 +219,7 @@ class SnapshotStore:
         self.initialize()
         now = now or datetime.now(TAIPEI_TZ)
         snapshot_id = self._snapshot_id(now)
-        final = self.snapshots_dir / snapshot_id
-        final.mkdir()
+        staging = self.root / f".snapshot-{snapshot_id}.tmp"
         manifest = {
             "schema_version": 1,
             "snapshot_id": snapshot_id,
@@ -247,8 +232,14 @@ class SnapshotStore:
             "datasets": {},
             "metadata": metadata or {},
         }
-        _write_bytes_durable(final / "manifest.json", _json_bytes(manifest))
-        _fsync_directory(final)
+        staging.mkdir()
+        try:
+            _write_bytes_durable(staging / "manifest.json", _json_bytes(manifest))
+            _fsync_directory(staging)
+            os.replace(staging, self.snapshots_dir / snapshot_id)
+        except Exception:
+            shutil.rmtree(staging, ignore_errors=True)
+            raise
         _fsync_directory(self.snapshots_dir)
         self._write_pointer(self.latest_attempt_path, manifest)
         return manifest
@@ -424,12 +415,13 @@ class SnapshotStore:
             manifest_path = directory / "manifest.json"
             if not manifest_path.exists():
                 continue
-            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
             try:
-                completed_at = datetime.fromisoformat(str(manifest["completed_at"]))
-            except (KeyError, ValueError):
+                manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+                expired = datetime.fromisoformat(str(manifest["completed_at"])) < cutoff
+            except (KeyError, TypeError, ValueError):
+                # Keep unreadable records: the integrity checks report them.
                 continue
-            if completed_at < cutoff:
+            if expired:
                 shutil.rmtree(directory)
                 removed.append(directory.name)
         if removed:
