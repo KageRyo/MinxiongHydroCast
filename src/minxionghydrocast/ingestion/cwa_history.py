@@ -5,7 +5,6 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
@@ -17,6 +16,7 @@ from urllib3 import disable_warnings
 from urllib3.exceptions import InsecureRequestWarning
 
 from minxionghydrocast.config import get_settings
+from minxionghydrocast.ingestion.credentials import redact_authorization_url
 from minxionghydrocast.ingestion.cwa_file_api import VALID_DATA_ID
 from minxionghydrocast.io.run_summary import (
     DEFAULT_RUN_LOG_PATH,
@@ -46,7 +46,6 @@ URL_KEYS = (
 NAME_KEYS = ("filename", "fileName", "name", "Name", "resourceName")
 FORMAT_KEYS = ("format", "Format", "fileFormat")
 SIZE_KEYS = ("size", "fileSize", "FileSize")
-CWA_KEY_PATTERN = re.compile(r"CWA-[A-F0-9-]{36}")
 
 
 class HttpResponse(Protocol):
@@ -130,14 +129,6 @@ def append_query(url: str, params: dict[str, str]) -> str:
     return urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(query), parts.fragment))
 
 
-def redact_authorization_url(url: str) -> str:
-    parts = urlsplit(url)
-    query = []
-    for key, value in parse_qsl(parts.query, keep_blank_values=True):
-        query.append((key, "REDACTED" if key == "Authorization" else value))
-    return urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(query), parts.fragment))
-
-
 def _first_string(payload: dict[str, Any], keys: tuple[str, ...]) -> str:
     for key in keys:
         value = payload.get(key)
@@ -158,7 +149,7 @@ def sanitize_cwa_payload(payload: Any) -> Any:
     if isinstance(payload, list):
         return [sanitize_cwa_payload(item) for item in payload]
     if isinstance(payload, str):
-        return CWA_KEY_PATTERN.sub("REDACTED", redact_authorization_url(payload))
+        return redact_authorization_url(payload)
     return payload
 
 
@@ -209,6 +200,7 @@ def fetch_history_index(
     if not verify_tls:
         disable_warnings(InsecureRequestWarning)
 
+    failure = ""
     try:
         response = http_get(
             request.endpoint,
@@ -219,9 +211,10 @@ def fetch_history_index(
         response.raise_for_status()
         payload = json.loads(response.content.decode("utf-8"))
     except Exception as exc:
-        raise RuntimeError(
-            f"CWA history request failed for {request.redacted_url()}: {type(exc).__name__}"
-        ) from exc
+        # The raw error can hold the API key in its URL, so raise outside this block.
+        failure = type(exc).__name__
+    if failure:
+        raise RuntimeError(f"CWA history request failed for {request.redacted_url()}: {failure}")
 
     files = extract_history_files(payload)
     return CwaHistoryIndex(
